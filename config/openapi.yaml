@@ -1,0 +1,87 @@
+openapi: 3.0.3
+info:
+  title: SARplus Interconnect API
+  version: 1.0.0
+servers:
+  - url: https://api.sarplus.gnl-solution.fr
+paths:
+  /interconnect:
+    post:
+      summary: Publish events or list active operations
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InterconnectRequest'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InterconnectResponse'
+        '400':
+          description: Invalid request
+        '401':
+          description: Missing authentication
+        '403':
+          description: Forbidden
+        '413':
+          description: Payload too large
+components:
+  schemas:
+    InterconnectRequest:
+      type: object
+      additionalProperties: false
+      required: [action, envelope]
+      properties:
+        action:
+          type: string
+          enum: [publish, list-active]
+        envelope:
+          type: object
+          additionalProperties: true
+          required: [version, app, updatedAt, entity, source, payload]
+          properties:
+            version:
+              type: integer
+              minimum: 1
+            app:
+              type: string
+            updatedAt:
+              type: string
+              format: date-time
+            entity:
+              type: object
+              required: [name, departement]
+              properties:
+                name:
+                  type: string
+                  minLength: 1
+                departement:
+                  type: string
+                  minLength: 1
+            source:
+              type: object
+            payload:
+              type: object
+    InterconnectResponse:
+      type: object
+      properties:
+        ok:
+          type: boolean
+        requestId:
+          type: string
+          format: uuid
+        ingested:
+          type: boolean
+        deduplicated:
+          type: boolean
+        eventKey:
+          type: string
+        operations:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
