@@ -3,7 +3,7 @@ info:
   title: CartoFLU Interconnect API
   version: 1.0.0
 servers:
-  - url: https://example.org
+  - url: https://api.sarplus.gnl-solution.fr
 paths:
   /interconnect:
     post:

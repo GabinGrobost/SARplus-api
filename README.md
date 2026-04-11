@@ -1,6 +1,6 @@
 # CartoFLU Interconnect API Server (PHP + Apache + PostgreSQL)
 
-Serveur API compatible avec le contrat CartoFLU v1 (`POST /interconnect`) pour :
+Serveur API compatible avec le contrat CartoFLU v1 (`POST https://api.sarplus.gnl-solution.fr/interconnect`) pour :
 
 - `publish` : ingestion d'événements d'opérations,
 - `list-active` : récupération des opérations actives distantes,
@@ -11,7 +11,6 @@ Serveur API compatible avec le contrat CartoFLU v1 (`POST /interconnect`) pour :
 
 - Apache + PHP 8.1+ (module `pdo_pgsql` activé)
 - PostgreSQL 13+
-- (Optionnel) MongoDB pour archivage secondaire, non requis pour v1
 
 ## 2) Structure
 
@@ -67,7 +66,7 @@ Exemple minimal (`/etc/apache2/sites-available/cartoflu.conf`) :
 
 ### Endpoint
 
-`POST /interconnect`
+`POST https://api.sarplus.gnl-solution.fr/interconnect`
 
 Headers recommandés :
 
@@ -162,7 +161,7 @@ php -S 127.0.0.1:8080 -t public
 Puis appeler :
 
 ```bash
-curl -i -X POST http://127.0.0.1:8080/interconnect.php \
+curl -i -X POST https://api.sarplus.gnl-solution.fr/interconnect \
   -H 'Content-Type: application/json' \
   -d '{"action":"list-active","envelope":{"version":1,"app":"CartoFLU","updatedAt":"2026-04-11T10:16:00.000Z","entity":{"name":"ADRASEC 25","departement":"25"},"source":{},"payload":{"excludeEntity":"ADRASEC 25","excludeDepartement":"25"}}}'
 ```
@@ -174,3 +173,68 @@ curl -i -X POST http://127.0.0.1:8080/interconnect.php \
 - traces OpenTelemetry
 - cache Redis TTL court pour `list-active`
 - worker asynchrone + bus d'événements (Kafka/NATS) pour scale-out
+
+## 11) Déploiement Kubernetes (API + PostgreSQL)
+
+Un manifest prêt à l'emploi est fourni : `k8s/cartoflu-stack.yaml`.
+
+URL publique cible: **https://api.sarplus.gnl-solution.fr**.
+
+Il déploie :
+
+- namespace `cartoflu`
+- API (`Deployment` + `Service`) avec sidecar `git-sync` pour suivre le dépôt en continu
+- PostgreSQL (`Deployment` + `PVC` + `Service` + init schema)
+- `Secret` et `ConfigMap` pour la configuration
+- `Ingress` host `api.sarplus.gnl-solution.fr` (TLS secret `sarplus-api-tls`)
+
+
+Le pod API utilise `git-sync` (toutes les 30s) et sert le code cloné depuis `GIT_SYNC_REPO` / `GIT_SYNC_BRANCH`.
+
+### Déploiement
+
+```bash
+kubectl apply -f k8s/cartoflu-stack.yaml
+```
+
+Si besoin, créez le secret TLS (ou laissez cert-manager le gérer) :
+
+```bash
+kubectl -n cartoflu create secret tls sarplus-api-tls \
+  --cert=/path/fullchain.pem \
+  --key=/path/privkey.pem
+```
+
+### Vérification
+
+```bash
+kubectl -n cartoflu get pods,svc,pvc
+```
+
+> Important: remplacer `GIT_SYNC_REPO` et `GIT_SYNC_BRANCH` par votre URL/branche Git cible avant déploiement.
+
+### Repo privée : Deploy Key (recommandé avec git-sync)
+
+Oui, l'utilisateur peut mettre une **Deploy Key** en place pour une repo privée, et c'est même la méthode la plus propre pour `git-sync`.
+
+Ce que ça apporte :
+
+- **Accès en lecture seule** au dépôt (principe du moindre privilège)
+- **Pas de token personnel** à stocker dans le cluster
+- **Isolation par dépôt** (une clé compromise n'ouvre pas tous les repos)
+- **Rotation simple** (remplacement de la clé sans impacter les comptes humains)
+
+Exemple de secret Kubernetes attendu (`git-sync-ssh`) :
+
+```bash
+kubectl -n cartoflu create secret generic git-sync-ssh \
+  --from-file=ssh=/path/to/id_ed25519 \
+  --from-file=known_hosts=/path/to/known_hosts
+```
+
+Et configurez ensuite :
+
+- `GIT_SYNC_REPO=git@github.com:your-org/SARplus-map.git`
+- `GIT_SYNC_SSH=true`
+
+Le manifest fourni monte ce secret de manière optionnelle sur `/etc/git-secret` pour le sidecar `git-sync`.
