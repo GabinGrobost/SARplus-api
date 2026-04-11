@@ -1,6 +1,6 @@
 openapi: 3.0.3
 info:
-  title: CartoFLU Interconnect API
+  title: SARplus Interconnect API
   version: 1.0.0
 servers:
   - url: https://api.sarplus.gnl-solution.fr

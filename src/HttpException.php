@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace CartoFLU\Interconnect;
+namespace SARplus\Interconnect;
 
 use RuntimeException;
 

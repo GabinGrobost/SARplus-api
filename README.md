@@ -1,6 +1,6 @@
-# CartoFLU Interconnect API Server (PHP + Apache + PostgreSQL)
+# SARplus Interconnect API Server (PHP + Apache + PostgreSQL)
 
-Serveur API compatible avec le contrat CartoFLU v1 (`POST https://api.sarplus.gnl-solution.fr/interconnect`) pour :
+Serveur API compatible avec le contrat SARplus v1 (`POST https://api.sarplus.gnl-solution.fr/interconnect`) pour :
 
 - `publish` : ingestion d'événements d'opérations,
 - `list-active` : récupération des opérations actives distantes,
@@ -25,9 +25,9 @@ Serveur API compatible avec le contrat CartoFLU v1 (`POST https://api.sarplus.gn
 ```bash
 export POSTGRES_HOST=127.0.0.1
 export POSTGRES_PORT=5432
-export POSTGRES_DB=cartoflu
-export POSTGRES_USER=cartoflu
-export POSTGRES_PASSWORD=cartoflu
+export POSTGRES_DB=sarplus
+export POSTGRES_USER=sarplus
+export POSTGRES_PASSWORD=sarplus
 
 # Optionnel : mode auth M2M simple (Bearer statique)
 export INTERCONNECT_BEARER_TOKEN="change-me"
@@ -46,11 +46,11 @@ psql -h "$POSTGRES_HOST" -U "$POSTGRES_USER" -d "$POSTGRES_DB" -f sql/schema.sql
 
 Pointer le `DocumentRoot` vers `public/` et router vers `interconnect.php`.
 
-Exemple minimal (`/etc/apache2/sites-available/cartoflu.conf`) :
+Exemple minimal (`/etc/apache2/sites-available/sarplus.conf`) :
 
 ```apache
 <VirtualHost *:80>
-  ServerName cartoflu.local
+  ServerName sarplus.local
   DocumentRoot /workspace/SARplus-map/public
 
   <Directory /workspace/SARplus-map/public>
@@ -83,7 +83,7 @@ Headers recommandés :
   "envelope": {
     "version": 1,
     "kind": "operation-interconnect",
-    "app": "CartoFLU",
+    "app": "SARplus",
     "updatedAt": "2026-04-11T10:15:00.000Z",
     "entity": { "name": "ADRASEC 25", "departement": "25" },
     "source": { "path": "/", "mode": "connected", "syncSource": "operation-opened-immediate" },
@@ -115,7 +115,7 @@ Réponse :
   "envelope": {
     "version": 1,
     "kind": "operation-interconnect-query",
-    "app": "CartoFLU",
+    "app": "SARplus",
     "updatedAt": "2026-04-11T10:16:00.000Z",
     "entity": { "name": "ADRASEC 25", "departement": "25" },
     "source": { "path": "/", "mode": "connected", "syncSource": "join-operation" },
@@ -163,7 +163,7 @@ Puis appeler :
 ```bash
 curl -i -X POST https://api.sarplus.gnl-solution.fr/interconnect \
   -H 'Content-Type: application/json' \
-  -d '{"action":"list-active","envelope":{"version":1,"app":"CartoFLU","updatedAt":"2026-04-11T10:16:00.000Z","entity":{"name":"ADRASEC 25","departement":"25"},"source":{},"payload":{"excludeEntity":"ADRASEC 25","excludeDepartement":"25"}}}'
+  -d '{"action":"list-active","envelope":{"version":1,"app":"SARplus","updatedAt":"2026-04-11T10:16:00.000Z","entity":{"name":"ADRASEC 25","departement":"25"},"source":{},"payload":{"excludeEntity":"ADRASEC 25","excludeDepartement":"25"}}}'
 ```
 
 ## 10) Évolutions recommandées
@@ -176,13 +176,13 @@ curl -i -X POST https://api.sarplus.gnl-solution.fr/interconnect \
 
 ## 11) Déploiement Kubernetes (API + PostgreSQL)
 
-Un manifest prêt à l'emploi est fourni : `k8s/cartoflu-stack.yaml`.
+Un manifest prêt à l'emploi est fourni : `k8s/sarplus-stack.yaml`.
 
 URL publique cible: **https://api.sarplus.gnl-solution.fr**.
 
 Il déploie :
 
-- namespace `cartoflu`
+- namespace `sarplus`
 - API (`Deployment` + `Service`) avec sidecar `git-sync` pour suivre le dépôt en continu
 - PostgreSQL (`Deployment` + `PVC` + `Service` + init schema)
 - `Secret` et `ConfigMap` pour la configuration
@@ -194,13 +194,13 @@ Le pod API utilise `git-sync` (toutes les 30s) et sert le code cloné depuis `GI
 ### Déploiement
 
 ```bash
-kubectl apply -f k8s/cartoflu-stack.yaml
+kubectl apply -f k8s/sarplus-stack.yaml
 ```
 
 Si besoin, créez le secret TLS (ou laissez cert-manager le gérer) :
 
 ```bash
-kubectl -n cartoflu create secret tls sarplus-api-tls \
+kubectl -n sarplus create secret tls sarplus-api-tls \
   --cert=/path/fullchain.pem \
   --key=/path/privkey.pem
 ```
@@ -208,7 +208,7 @@ kubectl -n cartoflu create secret tls sarplus-api-tls \
 ### Vérification
 
 ```bash
-kubectl -n cartoflu get pods,svc,pvc
+kubectl -n sarplus get pods,svc,pvc
 ```
 
 > Important: remplacer `GIT_SYNC_REPO` et `GIT_SYNC_BRANCH` par votre URL/branche Git cible avant déploiement.
@@ -227,7 +227,7 @@ Ce que ça apporte :
 Exemple de secret Kubernetes attendu (`git-sync-ssh`) :
 
 ```bash
-kubectl -n cartoflu create secret generic git-sync-ssh \
+kubectl -n sarplus create secret generic git-sync-ssh \
   --from-file=ssh=/path/to/id_ed25519 \
   --from-file=known_hosts=/path/to/known_hosts
 ```

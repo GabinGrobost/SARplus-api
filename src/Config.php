@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace CartoFLU\Interconnect;
+namespace SARplus\Interconnect;
 
 final class Config
 {
@@ -33,7 +33,7 @@ final class Config
         if ($dsn === false || $dsn === '') {
             $host = getenv('POSTGRES_HOST') ?: '127.0.0.1';
             $port = getenv('POSTGRES_PORT') ?: '5432';
-            $db = getenv('POSTGRES_DB') ?: 'cartoflu';
+            $db = getenv('POSTGRES_DB') ?: 'sarplus';
             return sprintf('pgsql:host=%s;port=%s;dbname=%s', $host, $port, $db);
         }
 
