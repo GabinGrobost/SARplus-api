@@ -1,0 +1,298 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: cartoflu
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: cartoflu-secrets
+  namespace: cartoflu
+type: Opaque
+stringData:
+  POSTGRES_USER: cartoflu
+  POSTGRES_PASSWORD: change-me
+  POSTGRES_DB: cartoflu
+  INTERCONNECT_BEARER_TOKEN: change-me-too
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: cartoflu-api-config
+  namespace: cartoflu
+data:
+  POSTGRES_HOST: postgres
+  POSTGRES_PORT: "5432"
+  INTERCONNECT_MAX_BODY_BYTES: "1048576"
+  # Remplacez par l'URL Git de ce dépôt.
+  GIT_SYNC_REPO: https://github.com/your-org/SARplus-map.git
+  GIT_SYNC_BRANCH: main
+  # Passez à "true" pour un repo privé en SSH (Deploy Key).
+  GIT_SYNC_SSH: "false"
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: postgres-init-schema
+  namespace: cartoflu
+data:
+  01-schema.sql: |
+    create table if not exists interconnect_events (
+      id uuid primary key,
+      request_id uuid not null,
+      received_at timestamptz not null default now(),
+      entity_name text not null,
+      departement text not null,
+      operation_ref text,
+      event_type text,
+      envelope_updated_at timestamptz,
+      dedupe_key text not null,
+      payload_json jsonb not null
+    );
+
+    create unique index if not exists ux_interconnect_events_dedupe_key
+      on interconnect_events(dedupe_key);
+
+    create index if not exists ix_interconnect_events_entity_ref
+      on interconnect_events(entity_name, departement, operation_ref);
+
+    create table if not exists active_operations (
+      entity_name text not null,
+      departement text not null,
+      operation_ref text not null,
+      operation_name text,
+      operation_type text,
+      status text not null check (status in ('active', 'closed')),
+      operation_json jsonb,
+      last_snapshot_json jsonb,
+      first_seen_at timestamptz not null default now(),
+      updated_at timestamptz not null default now(),
+      primary key(entity_name, departement, operation_ref)
+    );
+
+    create index if not exists ix_active_operations_status_updated
+      on active_operations(status, updated_at desc);
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cartoflu-api
+  namespace: cartoflu
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: cartoflu-api
+  template:
+    metadata:
+      labels:
+        app: cartoflu-api
+    spec:
+      containers:
+        - name: api
+          image: php:8.2-apache
+          imagePullPolicy: IfNotPresent
+          command: ["/bin/bash", "-lc"]
+          args:
+            - |
+              a2enmod rewrite
+              sed -ri 's!/var/www/html!${APACHE_DOCUMENT_ROOT}!g' /etc/apache2/sites-available/000-default.conf /etc/apache2/apache2.conf
+              apache2-foreground
+          env:
+            - name: APACHE_DOCUMENT_ROOT
+              value: /git/repo/public
+          envFrom:
+            - configMapRef:
+                name: cartoflu-api-config
+            - secretRef:
+                name: cartoflu-secrets
+          ports:
+            - containerPort: 80
+          volumeMounts:
+            - name: app-code
+              mountPath: /git
+          readinessProbe:
+            httpGet:
+              path: /interconnect
+              port: 80
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /interconnect
+              port: 80
+            initialDelaySeconds: 30
+            periodSeconds: 20
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+        - name: git-sync
+          image: registry.k8s.io/git-sync/git-sync:v4.2.3
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: GITSYNC_REPO
+              valueFrom:
+                configMapKeyRef:
+                  name: cartoflu-api-config
+                  key: GIT_SYNC_REPO
+            - name: GITSYNC_BRANCH
+              valueFrom:
+                configMapKeyRef:
+                  name: cartoflu-api-config
+                  key: GIT_SYNC_BRANCH
+            - name: GITSYNC_SSH
+              valueFrom:
+                configMapKeyRef:
+                  name: cartoflu-api-config
+                  key: GIT_SYNC_SSH
+            - name: GITSYNC_SSH_KNOWN_HOSTS
+              value: "true"
+            - name: GITSYNC_SSH_KNOWN_HOSTS_FILE
+              value: /etc/git-secret/known_hosts
+            - name: GITSYNC_ROOT
+              value: /git
+            - name: GITSYNC_LINK
+              value: repo
+            - name: GITSYNC_PERIOD
+              value: 30s
+            - name: GITSYNC_ONE_TIME
+              value: "false"
+          volumeMounts:
+            - name: app-code
+              mountPath: /git
+            - name: git-sync-ssh
+              mountPath: /etc/git-secret
+              readOnly: true
+          resources:
+            requests:
+              cpu: 25m
+              memory: 64Mi
+            limits:
+              cpu: 200m
+              memory: 256Mi
+      volumes:
+        - name: app-code
+          emptyDir: {}
+        - name: git-sync-ssh
+          secret:
+            secretName: git-sync-ssh
+            optional: true
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: cartoflu-api
+  namespace: cartoflu
+spec:
+  selector:
+    app: cartoflu-api
+  ports:
+    - name: http
+      port: 80
+      targetPort: 80
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: cartoflu-api
+  namespace: cartoflu
+  annotations:
+    kubernetes.io/ingress.class: nginx
+spec:
+  tls:
+    - hosts:
+        - api.sarplus.gnl-solution.fr
+      secretName: sarplus-api-tls
+  rules:
+    - host: api.sarplus.gnl-solution.fr
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: cartoflu-api
+                port:
+                  number: 80
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: postgres-pvc
+  namespace: cartoflu
+spec:
+  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests:
+      storage: 10Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: postgres
+  namespace: cartoflu
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: postgres
+  template:
+    metadata:
+      labels:
+        app: postgres
+    spec:
+      containers:
+        - name: postgres
+          image: postgres:16-alpine
+          ports:
+            - containerPort: 5432
+          env:
+            - name: POSTGRES_USER
+              valueFrom:
+                secretKeyRef:
+                  name: cartoflu-secrets
+                  key: POSTGRES_USER
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: cartoflu-secrets
+                  key: POSTGRES_PASSWORD
+            - name: POSTGRES_DB
+              valueFrom:
+                secretKeyRef:
+                  name: cartoflu-secrets
+                  key: POSTGRES_DB
+          volumeMounts:
+            - name: pgdata
+              mountPath: /var/lib/postgresql/data
+            - name: initdb
+              mountPath: /docker-entrypoint-initdb.d
+          readinessProbe:
+            exec:
+              command: ["sh", "-c", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+            initialDelaySeconds: 10
+            periodSeconds: 10
+      volumes:
+        - name: pgdata
+          persistentVolumeClaim:
+            claimName: postgres-pvc
+        - name: initdb
+          configMap:
+            name: postgres-init-schema
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres
+  namespace: cartoflu
+spec:
+  selector:
+    app: postgres
+  ports:
+    - name: postgres
+      port: 5432
+      targetPort: 5432
