@@ -113,13 +113,13 @@ spec:
               mountPath: /git
           readinessProbe:
             httpGet:
-              path: /interconnect
+              path: /healthz
               port: 80
             initialDelaySeconds: 10
             periodSeconds: 10
           livenessProbe:
             httpGet:
-              path: /interconnect
+              path: /healthz
               port: 80
             initialDelaySeconds: 30
             periodSeconds: 20

@@ -15,6 +15,7 @@ Serveur API compatible avec le contrat SARplus v1 (`POST https://api.sarplus.gnl
 ## 2) Structure
 
 - `public/interconnect.php` : endpoint HTTP unique
+- `public/healthz.php` : endpoint de santé HTTP (`GET /healthz`)
 - `src/ApiHandler.php` : validation, auth, routage `publish/list-active`
 - `src/PostgresStore.php` : persistence événementielle + projection
 - `sql/schema.sql` : DDL PostgreSQL
@@ -190,6 +191,8 @@ Il déploie :
 
 
 Le pod API utilise `git-sync` (toutes les 30s) et sert le code cloné depuis `GIT_SYNC_REPO` / `GIT_SYNC_BRANCH`.
+
+Les probes Kubernetes (`readiness`/`liveness`) appellent `GET /healthz` pour éviter un échec systématique sur `/interconnect` (qui accepte uniquement `POST`).
 
 ### Déploiement
 
