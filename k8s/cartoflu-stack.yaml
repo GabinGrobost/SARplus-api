@@ -97,6 +97,24 @@ spec:
             - |
               a2enmod rewrite
               sed -ri 's!/var/www/html!${APACHE_DOCUMENT_ROOT}!g' /etc/apache2/sites-available/000-default.conf /etc/apache2/apache2.conf
+              cat >/etc/apache2/conf-available/app-root.conf <<'EOF'
+              ServerName localhost
+              <Directory /git>
+                  Require all granted
+              </Directory>
+              <Directory /git/repo>
+                  Require all granted
+              </Directory>
+              <Directory /git/repo/public>
+                  AllowOverride All
+                  Require all granted
+              </Directory>
+              EOF
+              a2enconf app-root
+              until [ -d "${APACHE_DOCUMENT_ROOT}" ]; do
+                echo "Waiting for ${APACHE_DOCUMENT_ROOT} to be created by git-sync..."
+                sleep 2
+              done
               apache2-foreground
           env:
             - name: APACHE_DOCUMENT_ROOT
@@ -113,13 +131,13 @@ spec:
               mountPath: /git
           readinessProbe:
             httpGet:
-              path: /interconnect
+              path: /healthz.php
               port: 80
             initialDelaySeconds: 10
             periodSeconds: 10
           livenessProbe:
             httpGet:
-              path: /interconnect
+              path: /healthz.php
               port: 80
             initialDelaySeconds: 30
             periodSeconds: 20
