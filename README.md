@@ -20,6 +20,7 @@ Serveur API compatible avec le contrat SARplus v1 (`POST https://api.sarplus.gnl
 - `src/PostgresStore.php` : persistence événementielle + projection
 - `sql/schema.sql` : DDL PostgreSQL
 - `config/openapi.yaml` : contrat OpenAPI 3.0.3
+- `docs/api-clients-developer-guide.md` : guide développeur pour implémenter un client API
 
 ## 3) Configuration (variables d'environnement)
 
