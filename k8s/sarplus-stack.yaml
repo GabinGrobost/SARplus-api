@@ -96,7 +96,7 @@ spec:
           args:
             - |
               a2enmod rewrite
-              sed -ri 's!/var/www/html!${APACHE_DOCUMENT_ROOT}!g' /etc/apache2/sites-available/000-default.conf /etc/apache2/apache2.conf
+              sed -ri "s!/var/www/html!${APACHE_DOCUMENT_ROOT}!g" /etc/apache2/sites-available/000-default.conf /etc/apache2/apache2.conf
               cat >/etc/apache2/conf-available/app-root.conf <<'EOF'
               ServerName localhost
               <Directory /git>
@@ -130,11 +130,17 @@ spec:
             - name: app-code
               mountPath: /git
           readinessProbe:
-            httpGet:
-              path: /healthz.php
-              port: 80
+            exec:
+              command:
+                - /bin/bash
+                - -lc
+                - >
+                  test -f "${APACHE_DOCUMENT_ROOT}/healthz.php" &&
+                  php -r 'exit(@file_get_contents("http://127.0.0.1/healthz.php") === false);'
             initialDelaySeconds: 10
             periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 6
           livenessProbe:
             httpGet:
               path: /healthz.php
