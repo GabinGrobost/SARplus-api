@@ -129,17 +129,22 @@ spec:
           volumeMounts:
             - name: app-code
               mountPath: /git
-          readinessProbe:
+          startupProbe:
             exec:
               command:
                 - /bin/bash
                 - -lc
-                - >
-                  test -f "${APACHE_DOCUMENT_ROOT}/healthz.php" &&
-                  php -r 'exit(@file_get_contents("http://127.0.0.1/healthz.php") === false);'
-            initialDelaySeconds: 10
-            periodSeconds: 10
-            timeoutSeconds: 3
+                - test -f "${APACHE_DOCUMENT_ROOT}/healthz.php"
+            periodSeconds: 2
+            timeoutSeconds: 1
+            failureThreshold: 90
+          readinessProbe:
+            httpGet:
+              path: /healthz.php
+              port: 80
+            initialDelaySeconds: 5
+            periodSeconds: 5
+            timeoutSeconds: 2
             failureThreshold: 6
           livenessProbe:
             httpGet:
